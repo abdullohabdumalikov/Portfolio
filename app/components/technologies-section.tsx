@@ -23,7 +23,7 @@ export function TechnologiesSection() {
         <h2>
           02 //
           <br />
-          TECHNOLOGICS
+          TECHNOLOGIES
         </h2>
         <p>
           I use modern and efficient technologies to build high-quality web
@@ -32,6 +32,7 @@ export function TechnologiesSection() {
         </p>
       </Reveal>
 
+      {/* Desktop Orbit Wrap (visible on desktop) */}
       <Reveal className="orbit-wrap" delay={0.12}>
         <div className="orbit orbit-outer" />
         <div className="orbit orbit-inner" />
@@ -64,6 +65,25 @@ export function TechnologiesSection() {
           ))}
         </div>
       </Reveal>
+
+      {/* Mobile Glassmorphic Tech Grid (visible on mobile/tablet) */}
+      <Reveal className="tech-grid-mobile" delay={0.12}>
+        {technologies.map((tech) => (
+          <a
+            className={`tech-card-mobile tech-card-${tech.name.toLowerCase().replace(".", "")}`}
+            href={tech.url}
+            key={tech.name}
+            target="_blank"
+            rel="noreferrer"
+          >
+            <span className="tech-card-logo">
+              <Code2 size={16} />
+            </span>
+            <span className="tech-card-name">{tech.name}</span>
+          </a>
+        ))}
+      </Reveal>
     </section>
   );
 }
+
