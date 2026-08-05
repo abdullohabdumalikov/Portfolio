@@ -1,8 +1,12 @@
 "use client";
 
-import { motion } from "framer-motion";
+import { motion, useScroll, useTransform, useSpring } from "framer-motion";
+import { useRef } from "react";
 import { ContactForm } from "../contact-form";
 import { Reveal } from "./reveal";
+import { TextReveal } from "./text-reveal";
+import { spring as springConfig, ease } from "../lib/animaster";
+import { useSite } from "../lib/site-settings";
 
 function YoutubeIcon() {
   return (
@@ -29,55 +33,66 @@ function GithubIcon() {
 }
 
 export function ContactSection() {
+  const ref = useRef<HTMLElement>(null);
+  const { t } = useSite();
+  const { scrollYProgress } = useScroll({
+    target: ref,
+    offset: ["start end", "end start"],
+  });
+
+  const bgY = useTransform(scrollYProgress, [0, 1], [50, -50]);
+  const smoothBgY = useSpring(bgY, springConfig.gentle);
+
+  const socials = [
+    { icon: <YoutubeIcon />, label: t.contact.socials[0].label, href: t.contact.socials[0].href, iconClass: "play" },
+    { icon: <TelegramIcon />, label: t.contact.socials[1].label, href: t.contact.socials[1].href, iconClass: "send" },
+    { icon: <GithubIcon />, label: t.contact.socials[2].label, href: t.contact.socials[2].href, iconClass: "git" },
+  ];
+
   return (
-    <section className="contact-section section-frame" id="contact">
-      <div className="stars" aria-hidden="true" />
+    <section className="contact-section section-frame" id="contact" ref={ref}>
+      <motion.div className="stars" aria-hidden="true" style={{ y: smoothBgY }} />
+
       <Reveal className="contact-heading">
-        <h2>05 // CONTACT US</h2>
-        <p>Experimental Integrated Workspace</p>
+        <h2>
+          <TextReveal text={t.contact.title} as="span" />
+        </h2>
+        <p>{t.contact.subtitle}</p>
       </Reveal>
+
       <div className="contact-grid">
         <Reveal>
           <ContactForm />
         </Reveal>
+
         <motion.aside
           className="social-card"
-          initial={{ opacity: 0, x: 50 }}
-          whileInView={{ opacity: 1, x: 0 }}
-          viewport={{ once: true, amount: 0.25 }}
-          transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+          initial={{ opacity: 0, x: 60, filter: "blur(6px)" }}
+          whileInView={{ opacity: 1, x: 0, filter: "blur(0px)" }}
+          viewport={{ once: true, amount: 0.2 }}
+          transition={{ duration: 0.7, ease: ease.smooth }}
         >
-          <h3>MY SOCIALS</h3>
-          <a
-            href="https://youtube.com/@abdullohcoder"
-            target="_blank"
-            rel="noreferrer"
-          >
-            <span className="social-icon play">
-              <YoutubeIcon />
-            </span>
-            <span>@abdullohcoder</span>
-          </a>
-          <a
-            href="https://t.me/abdullohabdumalikov05"
-            target="_blank"
-            rel="noreferrer"
-          >
-            <span className="social-icon send">
-              <TelegramIcon />
-            </span>
-            <span>@abdullohabdumalikov05</span>
-          </a>
-          <a
-            href="https://github.com/abdullohabdumalikov"
-            target="_blank"
-            rel="noreferrer"
-          >
-            <span className="social-icon git">
-              <GithubIcon />
-            </span>
-            <span>abdullohabdumalikov</span>
-          </a>
+          <h3>{t.contact.socialsTitle}</h3>
+          {socials.map((social, index) => (
+            <motion.a
+              key={social.href}
+              href={social.href}
+              target="_blank"
+              rel="noreferrer"
+              aria-label={social.label}
+              initial={{ opacity: 0, x: 30 }}
+              whileInView={{ opacity: 1, x: 0 }}
+              viewport={{ once: true }}
+              transition={{ delay: index * 0.1, duration: 0.35, ease: ease.smooth }}
+              whileHover={{ x: 6 }}
+              whileTap={{ scale: 0.98 }}
+            >
+              <span className={`social-icon ${social.iconClass}`}>
+                {social.icon}
+              </span>
+              <span>{social.label}</span>
+            </motion.a>
+          ))}
         </motion.aside>
       </div>
     </section>

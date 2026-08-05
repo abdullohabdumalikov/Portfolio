@@ -1,42 +1,76 @@
 import { NextRequest } from "next/server";
+import { Resend } from "resend";
+import { contactSchema, type ContactPayload } from "../../contact-schema";
+
+function getErrorMessage(error: unknown) {
+  return error instanceof Error ? error.message : "Tizimda ichki xatolik yuz berdi.";
+}
+
+async function sendWithResend(payload: ContactPayload) {
+  const apiKey = process.env.RESEND_API_KEY;
+  const to = process.env.CONTACT_EMAIL || "a376666680@gmail.com";
+
+  if (!apiKey) {
+    return { ok: false, error: "Resend API key sozlanmagan." };
+  }
+
+  const resend = new Resend(apiKey);
+  const result = await resend.emails.send({
+    from: process.env.RESEND_FROM || "Portfolio <onboarding@resend.dev>",
+    to,
+    replyTo: payload.email,
+    subject: `Portfolio contact from ${payload.name}`,
+    text: `Name: ${payload.name}\nEmail: ${payload.email}\n\nMessage:\n${payload.message}`,
+  });
+
+  if (result.error) {
+    return { ok: false, error: result.error.message };
+  }
+
+  return { ok: true };
+}
 
 export async function POST(request: NextRequest) {
   try {
-    const { name, email, message } = await request.json();
+    const parsed = contactSchema.safeParse(await request.json());
 
-    // Basic validation
-    if (!name || !email || !message) {
+    if (!parsed.success) {
       return Response.json(
-        { success: false, error: "Tizimga barcha maydonlarni to'ldirib yuboring (Name, Email, Message required)." },
+        { success: false, error: parsed.error.issues[0]?.message || "Formani tekshirib qayta yuboring." },
         { status: 400 }
       );
     }
 
+    const { name, email, message } = parsed.data;
     const botToken = process.env.TELEGRAM_BOT_TOKEN;
     const chatId = process.env.TELEGRAM_CHAT_ID;
 
-    // Check if configuration is missing
     if (!botToken || !chatId || chatId === "YOUR_NUMERIC_CHAT_ID_HERE") {
       console.warn("Telegram bot token or chat ID is not configured in .env.local");
+      const emailResult = await sendWithResend(parsed.data);
+
+      if (emailResult.ok) {
+        return Response.json({ success: true, channel: "email" });
+      }
+
       return Response.json(
         {
           success: false,
-          error: "Telegram bot sozlamalari chala yoki noto'g'ri. Iltimos .env.local faylini to'ldiring.",
+          error: `Telegram sozlamalari chala. Email fallback ham ishlamadi: ${emailResult.error}`,
           fallback: true,
         },
         { status: 500 }
       );
     }
 
-    // Format the telegram HTML message beautifully
     const telegramMessage = [
-      "📬 <b>Yangi xabar (Portfolio)!</b>",
+      "<b>Yangi xabar (Portfolio)</b>",
       "",
-      `👤 <b>Ism:</b> ${name}`,
-      `✉️ <b>E-mail:</b> ${email}`,
+      `<b>Ism:</b> ${name}`,
+      `<b>E-mail:</b> ${email}`,
       "",
-      "💬 <b>Xabar:</b>",
-      `<i>${message}</i>`
+      "<b>Xabar:</b>",
+      `<i>${message}</i>`,
     ].join("\n");
 
     const telegramUrl = `https://api.telegram.org/bot${botToken}/sendMessage`;
@@ -56,21 +90,28 @@ export async function POST(request: NextRequest) {
 
     if (!response.ok || !data.ok) {
       console.error("Telegram API Error:", data);
+      const emailResult = await sendWithResend(parsed.data);
+
+      if (emailResult.ok) {
+        return Response.json({ success: true, channel: "email" });
+      }
+
       return Response.json(
         {
           success: false,
-          error: data.description || "Telegramga xabar yuborishda xatolik yuz berdi.",
+          error: data.description || emailResult.error || "Telegramga xabar yuborishda xatolik yuz berdi.",
           fallback: true,
         },
         { status: 400 }
       );
     }
 
-    return Response.json({ success: true });
-  } catch (error: any) {
+    return Response.json({ success: true, channel: "telegram" });
+  } catch (error: unknown) {
+    const message = getErrorMessage(error);
     console.error("Contact Form Server Error:", error);
     return Response.json(
-      { success: false, error: error.message || "Tizimda ichki xatolik yuz berdi.", fallback: true },
+      { success: false, error: message, fallback: true },
       { status: 500 }
     );
   }
