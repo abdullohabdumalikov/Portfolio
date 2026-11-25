@@ -6,6 +6,13 @@ function getErrorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Tizimda ichki xatolik yuz berdi.";
 }
 
+function escapeHtml(value: string) {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
 async function sendWithResend(payload: ContactPayload) {
   const apiKey = process.env.RESEND_API_KEY;
   const to = process.env.CONTACT_EMAIL || "a376666680@gmail.com";
@@ -66,11 +73,11 @@ export async function POST(request: NextRequest) {
     const telegramMessage = [
       "<b>Yangi xabar (Portfolio)</b>",
       "",
-      `<b>Ism:</b> ${name}`,
-      `<b>E-mail:</b> ${email}`,
+      `<b>Ism:</b> ${escapeHtml(name)}`,
+      `<b>E-mail:</b> ${escapeHtml(email)}`,
       "",
       "<b>Xabar:</b>",
-      `<i>${message}</i>`,
+      `<i>${escapeHtml(message)}</i>`,
     ].join("\n");
 
     const telegramUrl = `https://api.telegram.org/bot${botToken}/sendMessage`;

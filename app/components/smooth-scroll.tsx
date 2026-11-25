@@ -1,23 +1,24 @@
 "use client";
 
-import Lenis from "lenis";
 import { useEffect } from "react";
+import Lenis from "lenis";
 
 export function SmoothScroll() {
   useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
     const lenis = new Lenis({
-      duration: 1.08,
+      lerp: 0.1,
       smoothWheel: true,
-      wheelMultiplier: 0.88,
+      anchors: { offset: -24 },
     });
 
     let frame = 0;
-    function raf(time: number) {
+    const loop = (time: number) => {
       lenis.raf(time);
-      frame = requestAnimationFrame(raf);
-    }
-
-    frame = requestAnimationFrame(raf);
+      frame = requestAnimationFrame(loop);
+    };
+    frame = requestAnimationFrame(loop);
 
     return () => {
       cancelAnimationFrame(frame);

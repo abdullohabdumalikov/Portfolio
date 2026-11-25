@@ -1,252 +1,287 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { AnimatePresence, motion, Variants } from "framer-motion";
-import { Menu, Moon, Sun, X } from "lucide-react";
-import { spring, ease } from "../lib/animaster";
+import { useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { ArrowUpRight, Check, ChevronDown, Globe, Menu, Moon, Sun, X } from "lucide-react";
 import { useSite, type Language } from "../lib/site-settings";
+import { EASE } from "../lib/motion";
 
 const links = [
-  { key: "home", href: "#home" },
   { key: "about", href: "#about" },
-  { key: "technologies", href: "#technologies" },
-  { key: "projects", href: "#projects" },
+  { key: "process", href: "#process" },
+  { key: "stack", href: "#stack" },
+  { key: "work", href: "#work" },
   { key: "contact", href: "#contact" },
 ] as const;
 
-export function Header() {
-  const [isOpen, setIsOpen] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
-  const { theme, toggleTheme, lang, setLang, t } = useSite();
+const menuStagger = {
+  hidden: {},
+  show: { transition: { staggerChildren: 0.05, delayChildren: 0.04 } },
+};
 
-  useEffect(() => {
-    const handleScroll = () => setScrolled(window.scrollY > 50);
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
+const menuItem = {
+  hidden: { opacity: 0, y: 16 },
+  show: { opacity: 1, y: 0, transition: { duration: 0.45, ease: EASE } },
+};
 
-  useEffect(() => {
-    const handleResize = () => {
-      if (window.innerWidth >= 1024) setIsOpen(false);
-    };
-    window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
-  }, []);
+function ThemeToggle() {
+  const { toggleTheme, t } = useSite();
 
-  useEffect(() => {
-    document.body.style.overflow = isOpen ? "hidden" : "unset";
-    return () => { document.body.style.overflow = "unset"; };
-  }, [isOpen]);
+  return (
+    <button
+      className="icon-btn"
+      type="button"
+      onClick={toggleTheme}
+      aria-label={t.common.theme}
+      title={t.common.theme}
+    >
+      <Moon className="ic-when-light" size={16} strokeWidth={1.5} aria-hidden="true" />
+      <Sun className="ic-when-dark" size={16} strokeWidth={1.5} aria-hidden="true" />
+    </button>
+  );
+}
 
-  const toggleMenu = () => setIsOpen(!isOpen);
+const LANGS: Array<{ code: Language; label: string }> = [
+  { code: "en", label: "English" },
+  { code: "uz", label: "O‘zbekcha" },
+  { code: "ru", label: "Русский" },
+];
 
-  const drawerVariants: Variants = {
-    closed: {
-      x: "100%",
-      transition: {
-        type: "spring",
-        stiffness: 300,
-        damping: 30,
-        staggerChildren: 0.05,
-        staggerDirection: -1,
-      },
-    },
-    open: {
-      x: 0,
-      transition: {
-        type: "spring",
-        stiffness: 300,
-        damping: 30,
-        staggerChildren: 0.08,
-        delayChildren: 0.1,
-      },
-    },
+function LanguageSelect() {
+  const { lang, setLang, t } = useSite();
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  const close = (refocus = false) => {
+    setOpen(false);
+    if (refocus) triggerRef.current?.focus();
   };
 
-  const linkVariants: Variants = {
-    closed: { opacity: 0, x: 50, filter: "blur(4px)" },
-    open: { opacity: 1, x: 0, filter: "blur(0px)", transition: { duration: 0.5, ease: ease.smooth } },
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    optionRefs.current[LANGS.findIndex((item) => item.code === lang)]?.focus();
+  }, [open, lang]);
+
+  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "Escape") {
+      event.stopPropagation();
+      close(true);
+      return;
+    }
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    event.preventDefault();
+    const items = optionRefs.current.filter(Boolean) as HTMLButtonElement[];
+    const current = items.indexOf(document.activeElement as HTMLButtonElement);
+    const next =
+      event.key === "ArrowDown"
+        ? (current + 1) % items.length
+        : (current - 1 + items.length) % items.length;
+    items[next]?.focus();
+  };
+
+  const onBlur = (event: React.FocusEvent<HTMLDivElement>) => {
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false);
   };
 
   return (
-    <>
-      <motion.header
-        className="site-header"
-        initial={{ opacity: 0, marginTop: -20 }}
-        animate={{ opacity: 1, marginTop: 0 }}
-        transition={{ duration: 0.7, ease: ease.smooth }}
-        style={{
-          borderColor: scrolled ? "rgba(114, 219, 232, 0.2)" : undefined,
-          boxShadow: scrolled
-            ? "0 8px 40px rgba(0, 0, 0, 0.5), 0 0 30px rgba(114, 219, 232, 0.1)"
-            : undefined,
-        }}
+    <div
+      className="lang-menu"
+      ref={rootRef}
+      data-open={open}
+      onKeyDown={onKeyDown}
+      onBlur={onBlur}
+    >
+      <button
+        ref={triggerRef}
+        className="lang-btn"
+        type="button"
+        aria-label={t.common.lang}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? "lang-options" : undefined}
+        onClick={() => setOpen((value) => !value)}
       >
-        <motion.a
-          className="header-logo"
-          href="#home"
-          whileHover={{ scale: 1.1, rotate: -8 }}
-          whileTap={{ scale: 0.95 }}
-          transition={spring.bouncy}
-        >
-          AA
-        </motion.a>
-        <nav aria-label="Primary navigation" className="desktop-nav">
-          {links.map((link) => (
-            <motion.a
-              href={link.href}
-              key={link.href}
-              whileHover={{ y: -2 }}
-              whileTap={{ scale: 0.97 }}
-              transition={spring.snappy}
+        <Globe size={13} strokeWidth={1.6} aria-hidden="true" />
+        <span className="lang-code">{lang.toUpperCase()}</span>
+        <ChevronDown className="lang-chev" size={12} strokeWidth={1.8} aria-hidden="true" />
+      </button>
+
+      {open ? (
+        <div className="lang-pop" id="lang-options" role="listbox" aria-label={t.common.lang}>
+          {LANGS.map((item, index) => (
+            <button
+              key={item.code}
+              ref={(node) => {
+                optionRefs.current[index] = node;
+              }}
+              className="lang-opt"
+              type="button"
+              role="option"
+              tabIndex={-1}
+              aria-selected={item.code === lang}
+              onClick={() => {
+                setLang(item.code);
+                close(true);
+              }}
             >
-              {t.nav[link.key]}
-            </motion.a>
+              <span className="lang-opt-code">{item.code.toUpperCase()}</span>
+              <span className="lang-opt-label">{item.label}</span>
+              {item.code === lang ? (
+                <Check className="lang-check" size={13} strokeWidth={2} aria-hidden="true" />
+              ) : null}
+            </button>
           ))}
-        </nav>
-        <div className="site-controls">
-          <button className="setting-pill" type="button" onClick={toggleTheme} aria-label={`${t.common.theme} toggle`}>
-            {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
-          </button>
-          <select
-            className="lang-select"
-            aria-label={t.common.lang}
-            value={lang}
-            onChange={(event) => setLang(event.target.value as Language)}
-          >
-            <option value="en">EN</option>
-            <option value="uz">UZ</option>
-            <option value="ru">RU</option>
-          </select>
         </div>
-        <motion.a
-          className="header-action"
-          href="#contact"
-          whileHover={{ scale: 1.05, y: -2 }}
-          whileTap={{ scale: 0.97 }}
-          transition={spring.snappy}
-        >
-          {t.header.hire}
-        </motion.a>
+      ) : null}
+    </div>
+  );
+}
 
-        <motion.a
-          className="mobile-logo"
-          href="#home"
-          onClick={() => setIsOpen(false)}
-          whileHover={{ scale: 1.1, rotate: -8 }}
-          whileTap={{ scale: 0.95 }}
-        >
-          AA
-        </motion.a>
+export function Header() {
+  const [isOpen, setIsOpen] = useState(false);
+  const { t } = useSite();
 
-        <motion.button
-          className="mobile-toggle"
-          onClick={toggleMenu}
-          aria-expanded={isOpen}
-          aria-label={t.header.menuLabel}
-          whileHover={{ scale: 1.15 }}
-          whileTap={{ scale: 0.9 }}
-        >
-          <AnimatePresence mode="wait">
-            {isOpen ? (
-              <motion.span
-                key="x"
-                initial={{ rotate: -90, opacity: 0 }}
-                animate={{ rotate: 0, opacity: 1 }}
-                exit={{ rotate: 90, opacity: 0 }}
-                transition={{ duration: 0.2 }}
-              >
-                <X size={24} />
-              </motion.span>
-            ) : (
-              <motion.span
-                key="menu"
-                initial={{ rotate: 90, opacity: 0 }}
-                animate={{ rotate: 0, opacity: 1 }}
-                exit={{ rotate: -90, opacity: 0 }}
-                transition={{ duration: 0.2 }}
-              >
-                <Menu size={24} />
-              </motion.span>
-            )}
-          </AnimatePresence>
-        </motion.button>
-      </motion.header>
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setIsOpen(false);
+    };
+
+    document.addEventListener("keydown", onKeyDown);
+    document.body.style.overflow = "hidden";
+
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.body.style.overflow = "";
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    const desktop = window.matchMedia("(min-width: 1081px)");
+    const closeOnDesktop = () => {
+      if (desktop.matches) setIsOpen(false);
+    };
+
+    desktop.addEventListener("change", closeOnDesktop);
+    return () => desktop.removeEventListener("change", closeOnDesktop);
+  }, []);
+
+  const close = () => setIsOpen(false);
+
+  return (
+    <>
+      <a className="skip-link" href="#main-content">
+        {t.common.skip}
+      </a>
+
+      <header className="dock">
+        <div className="dock-inner">
+          <a className="brand" href="#top">
+            <span className="brand-mark" aria-hidden="true" />
+            <span className="brand-name">
+              Abdulloh<span className="brand-last"> Abdumalikov</span>
+            </span>
+          </a>
+
+          <nav className="dock-nav" aria-label="Primary">
+            {links.map((link) => (
+              <a href={link.href} key={link.href}>
+                {t.nav[link.key]}
+              </a>
+            ))}
+          </nav>
+
+          <div className="dock-tools">
+            <ThemeToggle />
+            <LanguageSelect />
+            <a className="btn btn-sm dock-hire" href="#contact">
+              {t.header.hire}
+              <ArrowUpRight size={14} strokeWidth={1.8} aria-hidden="true" />
+            </a>
+            <button
+              className="icon-btn menu-btn"
+              type="button"
+              onClick={() => setIsOpen(true)}
+              aria-expanded={isOpen}
+              aria-controls="site-menu"
+              aria-label={t.header.menu}
+            >
+              <Menu size={18} strokeWidth={1.5} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </header>
 
       <AnimatePresence>
-        {isOpen && (
-          <>
+        {isOpen ? (
+          <motion.div
+            className="menu"
+            id="site-menu"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t.header.menu}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+          >
             <motion.div
-              className="drawer-overlay"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={toggleMenu}
-            />
-            <motion.div
-              className="mobile-drawer"
-              initial="closed"
-              animate="open"
-              exit="closed"
-              variants={drawerVariants}
+              className="wrap menu-inner"
+              variants={menuStagger}
+              initial="hidden"
+              animate="show"
             >
-              <div className="drawer-header-pad" />
-              <nav className="drawer-nav">
-                {links.map((link, index) => (
-                  <motion.a
-                    href={link.href}
-                    key={link.href}
-                    variants={linkVariants}
-                    onClick={toggleMenu}
-                    whileHover={{ scale: 1.05, x: 12, color: "#72dbe8" }}
-                    whileTap={{ scale: 0.97 }}
-                    transition={spring.snappy}
-                  >
-                    <motion.span
-                      style={{
-                        display: "inline-block",
-                        width: "24px",
-                        color: "var(--dim)",
-                        fontSize: "12px",
-                        marginRight: "12px",
-                        fontFamily: "'Consolas', monospace",
-                      }}
-                    >
-                      0{index + 1}
-                    </motion.span>
-                    <span>{t.nav[link.key]}</span>
+              <div className="menu-top">
+                <a className="brand" href="#top" onClick={close}>
+                  <span className="brand-mark" aria-hidden="true" />
+                  <span className="brand-name">
+                    Abdulloh<span className="brand-last"> Abdumalikov</span>
+                  </span>
+                </a>
+                <button
+                  className="icon-btn"
+                  type="button"
+                  onClick={close}
+                  aria-label={t.header.close}
+                  autoFocus
+                >
+                  <X size={18} strokeWidth={1.5} aria-hidden="true" />
+                </button>
+              </div>
+
+              <nav className="menu-nav" aria-label="Primary">
+                {links.map((link) => (
+                  <motion.a href={link.href} key={link.href} onClick={close} variants={menuItem}>
+                    {t.nav[link.key]}
                   </motion.a>
                 ))}
               </nav>
-              <motion.div className="drawer-footer" variants={linkVariants}>
-                <div className="drawer-controls">
-                  <button className="setting-pill" type="button" onClick={toggleTheme} aria-label={`${t.common.theme} toggle`}>
-                    {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
-                  </button>
-                  <select
-                    className="lang-select"
-                    aria-label={t.common.lang}
-                    value={lang}
-                    onChange={(event) => setLang(event.target.value as Language)}
-                  >
-                    <option value="en">EN</option>
-                    <option value="uz">UZ</option>
-                    <option value="ru">RU</option>
-                  </select>
-                </div>
-                <motion.a
-                  className="outline-button mobile-drawer-cta"
-                  href="#contact"
-                  onClick={toggleMenu}
-                  whileHover={{ scale: 1.03 }}
-                  whileTap={{ scale: 0.97 }}
-                >
+
+              <div className="menu-foot">
+                <a className="btn btn-block" href="#contact" onClick={close}>
                   {t.header.hire}
-                </motion.a>
-              </motion.div>
+                  <ArrowUpRight size={16} strokeWidth={1.8} aria-hidden="true" />
+                </a>
+                <div className="dock-tools">
+                  <ThemeToggle />
+                  <LanguageSelect />
+                </div>
+              </div>
             </motion.div>
-          </>
-        )}
+          </motion.div>
+        ) : null}
       </AnimatePresence>
     </>
   );

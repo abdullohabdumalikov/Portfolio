@@ -1,45 +1,39 @@
 "use client";
 
-import confetti from "canvas-confetti";
-import { motion, AnimatePresence } from "framer-motion";
 import { useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
+import { AlertCircle, Check } from "lucide-react";
 import { contactSchema, type ContactPayload } from "./contact-schema";
-import { spring, ease } from "./lib/animaster";
 import { useSite } from "./lib/site-settings";
+import { EASE } from "./lib/motion";
 
-function getErrorMessage(error: unknown) {
-  return error instanceof Error ? error.message : "Tizimga ulanishda xatolik yuz berdi.";
-}
+type Status = "idle" | "sending" | "success" | "error";
+
+const emptyForm: ContactPayload = { name: "", email: "", phone: "", message: "" };
 
 export function ContactForm() {
   const { t } = useSite();
-  const [status, setStatus] = useState<"idle" | "sending" | "success" | "error">("idle");
-  const [errorMessage, setErrorMessage] = useState("");
-  const [formData, setFormData] = useState<ContactPayload>({ name: "", email: "", message: "" });
-  const {
-    register,
-    handleSubmit,
-    reset,
-    formState: { errors },
-  } = useForm<ContactPayload>({
-    defaultValues: formData,
+  const [status, setStatus] = useState<Status>("idle");
+  const [error, setError] = useState("");
+  const [lastSent, setLastSent] = useState<ContactPayload>(emptyForm);
+  const { register, handleSubmit, reset } = useForm<ContactPayload>({
+    defaultValues: emptyForm,
   });
+
+  const sending = status === "sending";
 
   async function onSubmit(values: ContactPayload) {
     const parsed = contactSchema.safeParse(values);
 
     if (!parsed.success) {
-      const firstError = parsed.error.issues[0]?.message || "Formani tekshirib qayta urinib ko'ring.";
-      setErrorMessage(firstError);
-      toast.error(firstError);
+      setError(t.contact.form.invalid);
       setStatus("error");
       return;
     }
 
+    setLastSent(parsed.data);
     setStatus("sending");
-    setFormData(parsed.data);
 
     try {
       const response = await fetch("/api/contact", {
@@ -47,228 +41,162 @@ export function ContactForm() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(parsed.data),
       });
+      const data = await response.json().catch(() => null);
 
-      const resData = await response.json();
-
-      if (response.ok && resData.success) {
+      if (response.ok && data?.success) {
         setStatus("success");
-        toast.success("Xabar muvaffaqiyatli yuborildi.");
-        confetti({
-          particleCount: 120,
-          spread: 80,
-          origin: { y: 0.7 },
-          colors: ["#72dbe8", "#efadff", "#ffffff"],
-        });
-        reset({ name: "", email: "", message: "" });
-      } else {
-        setErrorMessage(resData.error || "Xabar yuborishda muammo yuz berdi.");
-        toast.error(resData.error || "Xabar yuborishda muammo yuz berdi.");
-        setStatus("error");
+        reset(emptyForm);
+        return;
       }
-    } catch (error: unknown) {
-      const message = getErrorMessage(error);
-      setErrorMessage(message);
-      toast.error(message);
+
+      console.error("Contact form error:", data);
+      setError(t.contact.form.errorMessage);
+      setStatus("error");
+    } catch (requestError) {
+      console.error("Contact form error:", requestError);
+      setError(t.contact.form.networkError);
       setStatus("error");
     }
   }
 
-  function handleMailtoFallback() {
-    const subject = encodeURIComponent(`Portfolio contact from ${formData.name}`);
-    const body = encodeURIComponent(
-      `Full name: ${formData.name}\nEmail: ${formData.email}\n\nMessage:\n${formData.message}`
+  function sendByEmail() {
+    const subject = encodeURIComponent(
+      `Portfolio contact from ${lastSent.name || "website"}`
     );
-    window.open(`mailto:a376666680@gmail.com?subject=${subject}&body=${body}`, "_self");
+    const body = encodeURIComponent(
+      `Name: ${lastSent.name}\nEmail: ${lastSent.email}\nPhone: ${
+        lastSent.phone || "-"
+      }\n\nMessage:\n${lastSent.message}`
+    );
+
+    window.location.href = `mailto:a376666680@gmail.com?subject=${subject}&body=${body}`;
+  }
+
+  let content: React.ReactNode;
+
+  if (status === "success") {
+    content = (
+      <div className="form-status" role="status">
+        <span className="status-icon">
+          <Check size={18} strokeWidth={1.5} aria-hidden="true" />
+        </span>
+        <h3>{t.contact.form.successTitle}</h3>
+        <p>{t.contact.form.successMessage}</p>
+        <button
+          className="btn btn-ghost btn-block"
+          type="button"
+          onClick={() => setStatus("idle")}
+        >
+          {t.contact.form.again}
+        </button>
+      </div>
+    );
+  } else if (status === "error") {
+    content = (
+      <div className="form-status" role="alert">
+        <span className="status-icon status-icon-error">
+          <AlertCircle size={18} strokeWidth={1.5} aria-hidden="true" />
+        </span>
+        <h3>{t.contact.form.errorTitle}</h3>
+        <p>{error}</p>
+        <div className="status-actions">
+          <button className="btn btn-sm" type="button" onClick={() => setStatus("idle")}>
+            {t.contact.form.retry}
+          </button>
+          <button className="btn btn-sm btn-ghost" type="button" onClick={sendByEmail}>
+            {t.contact.form.fallbackButton}
+          </button>
+        </div>
+      </div>
+    );
+  } else {
+    content = (
+      <>
+        <h3 className="form-title">{t.contact.form.title}</h3>
+        <form onSubmit={handleSubmit(onSubmit)}>
+          <div className="field">
+            <label htmlFor="contact-name">{t.contact.form.name}</label>
+            <input
+              id="contact-name"
+              type="text"
+              autoComplete="name"
+              required
+              minLength={2}
+              placeholder={t.contact.form.namePlaceholder}
+              disabled={sending}
+              {...register("name")}
+            />
+          </div>
+
+          <div className="field">
+            <label htmlFor="contact-email">{t.contact.form.email}</label>
+            <input
+              id="contact-email"
+              type="email"
+              autoComplete="email"
+              required
+              placeholder={t.contact.form.emailPlaceholder}
+              disabled={sending}
+              {...register("email")}
+            />
+          </div>
+
+          <div className="field">
+            <label htmlFor="contact-phone">
+              {t.contact.form.phone}
+              <span className="field-note">{t.contact.form.optional}</span>
+            </label>
+            <input
+              id="contact-phone"
+              type="tel"
+              autoComplete="tel"
+              placeholder={t.contact.form.phonePlaceholder}
+              disabled={sending}
+              {...register("phone")}
+            />
+          </div>
+
+          <div className="field">
+            <label htmlFor="contact-message">{t.contact.form.message}</label>
+            <textarea
+              id="contact-message"
+              rows={4}
+              required
+              minLength={10}
+              maxLength={1200}
+              placeholder={t.contact.form.messagePlaceholder}
+              disabled={sending}
+              {...register("message")}
+            />
+          </div>
+
+          <motion.button
+            className="btn btn-block"
+            type="submit"
+            disabled={sending}
+            aria-busy={sending}
+            whileTap={{ scale: 0.985 }}
+            transition={{ duration: 0.15, ease: EASE }}
+          >
+            {sending ? t.contact.form.sending : t.contact.form.submit}
+          </motion.button>
+        </form>
+      </>
+    );
   }
 
   return (
-    <div className="contact-form-container" style={{ position: "relative", minHeight: "380px" }}>
-      <AnimatePresence mode="wait">
-        {status === "success" && (
-          <motion.div
-            key="success"
-            initial={{ opacity: 0, scale: 0.9, y: 20, filter: "blur(6px)" }}
-            animate={{ opacity: 1, scale: 1, y: 0, filter: "blur(0px)" }}
-            exit={{ opacity: 0, scale: 0.95, y: -15 }}
-            transition={{ duration: 0.5, ease: ease.smooth }}
-            className="contact-status-card success-card"
-          >
-            <motion.div
-              className="success-icon-wrapper"
-              initial={{ scale: 0, rotate: -180 }}
-              animate={{ scale: 1, rotate: 0 }}
-              transition={{ ...spring.bouncy, delay: 0.2 }}
-            >
-              <svg viewBox="0 0 52 52" className="checkmark">
-                <circle cx="26" cy="26" r="25" fill="none" className="checkmark-circle" />
-                <path fill="none" d="M14.1 27.2l7.1 7.2 16.7-16.8" className="checkmark-check" />
-              </svg>
-            </motion.div>
-            <h3>{t.contact.form.successTitle}</h3>
-            <p>{t.contact.form.successMessage}</p>
-            <motion.button
-              className="reset-button"
-              onClick={() => setStatus("idle")}
-              whileHover={{ scale: 1.05, y: -2 }}
-              whileTap={{ scale: 0.97 }}
-              transition={spring.snappy}
-            >
-              {t.contact.form.successButton}
-            </motion.button>
-          </motion.div>
-        )}
-
-        {status === "error" && (
-          <motion.div
-            key="error"
-            initial={{ opacity: 0, scale: 0.9, y: 20, filter: "blur(6px)" }}
-            animate={{ opacity: 1, scale: 1, y: 0, filter: "blur(0px)" }}
-            exit={{ opacity: 0, scale: 0.95, y: -15 }}
-            transition={{ duration: 0.5, ease: ease.smooth }}
-            className="contact-status-card error-card"
-          >
-            <motion.div
-              className="error-icon-wrapper"
-              initial={{ scale: 0, rotate: 180 }}
-              animate={{ scale: 1, rotate: 0 }}
-              transition={{ ...spring.bouncy, delay: 0.2 }}
-            >
-              <svg viewBox="0 0 52 52" className="error-cross">
-                <circle cx="26" cy="26" r="25" fill="none" className="error-circle" />
-                <path fill="none" d="M16 16l20 20M36 16L16 36" className="error-line" />
-              </svg>
-            </motion.div>
-            <h3>{t.contact.form.errorTitle}</h3>
-            <p className="error-desc">{errorMessage}</p>
-            <p className="fallback-note">{t.contact.form.fallbackNote}</p>
-            <div className="error-actions">
-              <motion.button
-                className="fallback-button"
-                onClick={handleMailtoFallback}
-                whileHover={{ scale: 1.03, y: -2 }}
-                whileTap={{ scale: 0.97 }}
-              >
-                {t.contact.form.fallbackButton}
-              </motion.button>
-              <motion.button
-                className="retry-button"
-                onClick={() => setStatus("idle")}
-                whileHover={{ scale: 1.03 }}
-                whileTap={{ scale: 0.97 }}
-              >
-                {t.contact.form.retryButton}
-              </motion.button>
-            </div>
-          </motion.div>
-        )}
-
-        {(status === "idle" || status === "sending") && (
-          <motion.form
-            key="form"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="contact-form"
-            onSubmit={handleSubmit(onSubmit)}
-          >
-            <h3>{t.contact.form.title}</h3>
-            <motion.label
-              whileHover={{ x: 4 }}
-              transition={{ duration: 0.2 }}
-            >
-              <span>{t.contact.form.fullName}</span>
-              <motion.input
-                type="text"
-                placeholder={t.contact.form.placeholderName}
-                required
-                disabled={status === "sending"}
-                {...register("name")}
-                whileFocus={{ borderColor: "#efadff", boxShadow: "0 2px 0 #efadff" }}
-              />
-              <AnimatePresence>
-                {errors.name && (
-                  <motion.em
-                    initial={{ opacity: 0, y: -5 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -5 }}
-                  >
-                    {errors.name.message}
-                  </motion.em>
-                )}
-              </AnimatePresence>
-            </motion.label>
-            <motion.label
-              whileHover={{ x: 4 }}
-              transition={{ duration: 0.2 }}
-            >
-              <span>{t.contact.form.email}</span>
-              <motion.input
-                type="email"
-                placeholder={t.contact.form.placeholderEmail}
-                required
-                disabled={status === "sending"}
-                {...register("email")}
-                whileFocus={{ borderColor: "#efadff", boxShadow: "0 2px 0 #efadff" }}
-              />
-              <AnimatePresence>
-                {errors.email && (
-                  <motion.em
-                    initial={{ opacity: 0, y: -5 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -5 }}
-                  >
-                    {errors.email.message}
-                  </motion.em>
-                )}
-              </AnimatePresence>
-            </motion.label>
-            <motion.label
-              whileHover={{ x: 4 }}
-              transition={{ duration: 0.2 }}
-            >
-              <span>{t.contact.form.message}</span>
-              <motion.textarea
-                placeholder={t.contact.form.placeholderMessage}
-                required
-                disabled={status === "sending"}
-                {...register("message")}
-                whileFocus={{ borderColor: "#efadff", boxShadow: "0 2px 0 #efadff" }}
-              />
-              <AnimatePresence>
-                {errors.message && (
-                  <motion.em
-                    initial={{ opacity: 0, y: -5 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -5 }}
-                  >
-                    {errors.message.message}
-                  </motion.em>
-                )}
-              </AnimatePresence>
-            </motion.label>
-            <motion.button
-              type="submit"
-              disabled={status === "sending"}
-              whileHover={{ scale: 1.03, y: -3 }}
-              whileTap={{ scale: 0.97 }}
-              transition={spring.snappy}
-            >
-              {status === "sending" ? (
-                <motion.span
-                  className="spinner-loader"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                >
-                  <span className="dot"></span>
-                  <span className="dot"></span>
-                  <span className="dot"></span>
-                </motion.span>
-              ) : (
-                t.contact.form.submit
-              )}
-            </motion.button>
-          </motion.form>
-        )}
+    <div className="form-card">
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={status}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.22, ease: EASE }}
+        >
+          {content}
+        </motion.div>
       </AnimatePresence>
     </div>
   );
