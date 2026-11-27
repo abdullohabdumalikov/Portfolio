@@ -9,6 +9,7 @@ import {
   Unbounded,
 } from "next/font/google";
 import "./globals.css";
+import { SiteCursor } from "./components/site-cursor";
 import { SmoothScroll } from "./components/smooth-scroll";
 import { SiteProvider } from "./lib/site-settings";
 
@@ -90,6 +91,7 @@ export default function RootLayout({
     >
       <body>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <SiteCursor />
         <SmoothScroll />
         <MotionConfig reducedMotion="user">
           <SiteProvider>

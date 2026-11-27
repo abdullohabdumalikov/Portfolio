@@ -106,7 +106,7 @@ function LanguageSelect() {
         ref={triggerRef}
         className="lang-btn"
         type="button"
-        aria-label={t.common.lang}
+        aria-label={`${t.common.lang}: ${lang.toUpperCase()}`}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? "lang-options" : undefined}

@@ -14,16 +14,41 @@ export function ParticleField({ progressRef }: { progressRef: ProgressRef }) {
 
     let alive = true;
     let stop: (() => void) | undefined;
+    let idle = 0;
+    let timer: number | undefined;
 
-    import("three")
-      .then((THREE) => {
-        if (!alive || !host.isConnected) return;
-        stop = startScene(THREE, host, progressRef);
-      })
-      .catch(() => {});
+    const boot = () => {
+      if (!alive || !host.isConnected) return;
+      import("three")
+        .then((THREE) => {
+          if (!alive || !host.isConnected) return;
+          stop = startScene(THREE, host, progressRef);
+        })
+        .catch(() => {});
+    };
+
+    // three.js stays off the critical path: it loads once the page is done loading.
+    const schedule = () => {
+      if (typeof window.requestIdleCallback === "function") {
+        idle = window.requestIdleCallback(boot, { timeout: 600 });
+      } else {
+        timer = window.setTimeout(boot, 300);
+      }
+    };
+
+    if (document.readyState === "complete") {
+      schedule();
+    } else {
+      window.addEventListener("load", schedule, { once: true });
+    }
 
     return () => {
       alive = false;
+      window.removeEventListener("load", schedule);
+      if (typeof window.cancelIdleCallback === "function") {
+        window.cancelIdleCallback(idle);
+      }
+      if (timer !== undefined) window.clearTimeout(timer);
       stop?.();
     };
   }, [progressRef]);
@@ -70,27 +95,37 @@ function startScene(
     return item;
   };
 
-  const count = coarse ? 1400 : 2600;
-  const dustCount = coarse ? 220 : 520;
+  const count = coarse ? 3400 : 8000;
+  const dustCount = coarse ? 120 : 260;
 
   const base = new Float32Array(count * 3);
   const dirs = new Float32Array(count * 3);
   const jitter = new Float32Array(count);
-  const rolls = new Float32Array(count);
-  const colors = new Float32Array(count * 3);
+  const seeds = new Float32Array(count);
   const positions = new Float32Array(count * 3);
 
   const R = 1.98;
   const golden = Math.PI * (3 - Math.sqrt(5));
+  const shellCount = Math.floor(count * 0.12);
   for (let i = 0; i < count; i++) {
-    const y = 1 - (i / (count - 1)) * 2;
-    const ring = Math.sqrt(Math.max(0, 1 - y * y));
-    const theta = golden * i;
-    const shell = 0.9 + Math.random() * 0.12;
-    const puff = 1 + Math.sin(y * 7.2 + theta * 2.6) * 0.05;
-    const px = Math.cos(theta) * ring * R * shell * puff;
-    const py = y * R * shell * puff * 0.94;
-    const pz = Math.sin(theta) * ring * R * shell * puff * 0.66;
+    let px: number;
+    let py: number;
+    let pz: number;
+    if (i < shellCount) {
+      const y = 1 - (i / (shellCount - 1)) * 2;
+      const ring = Math.sqrt(Math.max(0, 1 - y * y));
+      const theta = golden * i;
+      px = Math.cos(theta) * ring * R;
+      py = y * R;
+      pz = Math.sin(theta) * ring * R;
+    } else {
+      const r = Math.sqrt(Math.random());
+      const theta = Math.random() * Math.PI * 2;
+      const z = (Math.random() < 0.5 ? -1 : 1) * Math.sqrt(Math.max(0, 1 - r * r));
+      px = Math.cos(theta) * r * R;
+      py = Math.sin(theta) * r * R;
+      pz = z * R;
+    }
     base[i * 3] = px;
     base[i * 3 + 1] = py;
     base[i * 3 + 2] = pz;
@@ -102,30 +137,84 @@ function startScene(
     dirs[i * 3 + 1] = py / len;
     dirs[i * 3 + 2] = pz / len;
     jitter[i] = Math.random();
-    rolls[i] = Math.random();
+    seeds[i] = Math.random();
   }
 
   const globeGeometry = track(
     new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(positions, 3))
   );
-  const colorAttribute = track(new THREE.BufferAttribute(colors, 3));
-  globeGeometry.setAttribute("color", colorAttribute);
+  globeGeometry.setAttribute("aSeed", new THREE.BufferAttribute(seeds, 1));
 
   const globeMaterial = track(
-    new THREE.PointsMaterial({
-      size: 0.022,
-      vertexColors: true,
+    new THREE.ShaderMaterial({
       transparent: true,
-      opacity: 0.85,
       depthWrite: false,
+      depthTest: false,
       blending: THREE.AdditiveBlending,
-      sizeAttenuation: true,
+      uniforms: {
+        uInk: { value: new THREE.Color("#ececea") },
+        uAccent: { value: new THREE.Color("#66a5ff") },
+        uHot: { value: new THREE.Color("#a6c8ff") },
+        uOpacity: { value: 1 },
+        uSize: { value: 0.1 },
+      },
+      vertexShader: `
+        uniform float uSize;
+        attribute float aSeed;
+        varying float vFacing;
+        varying float vSeed;
+        void main() {
+          vec3 viewNormal = normalize(normalMatrix * normalize(position));
+          vFacing = viewNormal.z;
+          vSeed = aSeed;
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          gl_Position = projectionMatrix * mv;
+          gl_PointSize = uSize * (300.0 / max(-mv.z, 0.001)) * (0.55 + fract(aSeed * 7.31) * 0.9);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uInk;
+        uniform vec3 uAccent;
+        uniform vec3 uHot;
+        uniform float uOpacity;
+        varying float vFacing;
+        varying float vSeed;
+        void main() {
+          float d = length(gl_PointCoord - vec2(0.5));
+          if (d > 0.5) discard;
+          float disc = smoothstep(0.5, 0.06, d);
+          float front = smoothstep(-0.45, 0.95, vFacing);
+          float limb = pow(1.0 - abs(vFacing), 5.0);
+          vec3 tint = mix(uInk, uAccent, step(0.74, vSeed));
+          tint = mix(tint, uHot, step(0.96, vSeed));
+          float alpha = disc * (0.06 + 0.62 * front + 0.45 * limb) * uOpacity;
+          gl_FragColor = vec4(tint, alpha);
+        }
+      `,
     })
   );
 
   const globe = new THREE.Points(globeGeometry, globeMaterial);
   globe.rotation.set(0.16, 0.4, 0);
+  globe.renderOrder = 1;
   scene.add(globe);
+
+  const makeDotTexture = () => {
+    const size = 64;
+    const canvas2d = document.createElement("canvas");
+    canvas2d.width = size;
+    canvas2d.height = size;
+    const ctx = canvas2d.getContext("2d");
+    if (!ctx) return null;
+    const gradient = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+    gradient.addColorStop(0, "rgba(255,255,255,1)");
+    gradient.addColorStop(0.4, "rgba(255,255,255,0.5)");
+    gradient.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, size, size);
+    return track(new THREE.CanvasTexture(canvas2d));
+  };
+  const dotTexture = makeDotTexture();
 
   const dust = new Float32Array(dustCount * 3);
   for (let i = 0; i < dustCount; i++) {
@@ -138,38 +227,29 @@ function startScene(
   );
   const dustMaterial = track(
     new THREE.PointsMaterial({
-      size: 0.014,
+      size: 0.05,
+      map: dotTexture ?? undefined,
       transparent: true,
-      opacity: 0.5,
+      opacity: 0.35,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       sizeAttenuation: true,
     })
   );
   const stars = new THREE.Points(dustGeometry, dustMaterial);
+  stars.renderOrder = 0;
   scene.add(stars);
 
   const applyTheme = () => {
     const light = document.documentElement.dataset.theme === "light";
-    const ink = new THREE.Color(light ? "#1c1c22" : "#ececea");
-    const accent = new THREE.Color(light ? "#1160d9" : "#66a5ff");
-    const hot = new THREE.Color(light ? "#3f86f0" : "#a6c8ff");
-    for (let i = 0; i < count; i++) {
-      const roll = rolls[i];
-      const color = roll < 0.68 ? ink : roll < 0.94 ? accent : hot;
-      colors[i * 3] = color.r;
-      colors[i * 3 + 1] = color.g;
-      colors[i * 3 + 2] = color.b;
-    }
-    colorAttribute.needsUpdate = true;
-    const blending = light ? THREE.NormalBlending : THREE.AdditiveBlending;
-    globeMaterial.blending = blending;
+    globeMaterial.uniforms.uInk.value.set(light ? "#1f3f8a" : "#ececea");
+    globeMaterial.uniforms.uAccent.value.set(light ? "#1160d9" : "#66a5ff");
+    globeMaterial.uniforms.uHot.value.set(light ? "#5b9bff" : "#a6c8ff");
+    globeMaterial.blending = light ? THREE.NormalBlending : THREE.AdditiveBlending;
     globeMaterial.needsUpdate = true;
-    globeMaterial.opacity = light ? 0.56 : 0.85;
-    dustMaterial.blending = blending;
-    dustMaterial.needsUpdate = true;
+    dustMaterial.blending = light ? THREE.NormalBlending : THREE.AdditiveBlending;
     dustMaterial.color.set(light ? "#2a2a32" : "#8d8d96");
-    dustMaterial.opacity = light ? 0.3 : 0.46;
+    dustMaterial.opacity = light ? 0.16 : 0.26;
   };
   applyTheme();
 
@@ -179,12 +259,22 @@ function startScene(
     attributeFilter: ["data-theme"],
   });
 
+  let globeBaseY = 0;
   const resize = () => {
     const width = host.clientWidth;
     const height = host.clientHeight;
     if (!width || !height) return;
     gl.setSize(width, height, false);
     camera.aspect = width / height;
+    const halfH = height / 2;
+    const tanHalf = Math.tan((camera.fov * Math.PI) / 360);
+    // keep the whole sphere inside the clear (unmasked) hero area, never cropped
+    const radius = Math.min(halfH * 0.63, width * 0.42);
+    camera.position.z = (R * halfH) / (tanHalf * radius);
+    globeBaseY = (halfH - height * 0.4) / (halfH / (camera.position.z * tanHalf));
+    globe.position.y = globeBaseY;
+    globeMaterial.uniforms.uSize.value =
+      0.105 * Math.min(window.devicePixelRatio || 1, 1.5) * (camera.position.z / 9.13);
     camera.updateProjectionMatrix();
   };
   resize();
@@ -216,12 +306,11 @@ function startScene(
     pointerX += (targetX - pointerX) * Math.min(1, delta * 3.2);
     pointerY += (targetY - pointerY) * Math.min(1, delta * 3.2);
 
-    const spread = 0.32 + eased * 2.6;
+    const spread = eased * 2.6;
     for (let i = 0; i < count; i++) {
-      const push = spread * (jitter[i] * 0.6 + eased * 1.6);
-      const wave = Math.sin(elapsed * 0.7 + jitter[i] * 6.283) * 0.012;
+      const push = spread * (0.7 + jitter[i] * 0.6 + eased * 1.4);
       positions[i * 3] = base[i * 3] + dirs[i * 3] * push;
-      positions[i * 3 + 1] = base[i * 3 + 1] + dirs[i * 3 + 1] * push + wave;
+      positions[i * 3 + 1] = base[i * 3 + 1] + dirs[i * 3 + 1] * push;
       positions[i * 3 + 2] = base[i * 3 + 2] + dirs[i * 3 + 2] * push;
     }
     globeGeometry.attributes.position.needsUpdate = true;
@@ -229,13 +318,15 @@ function startScene(
     globe.rotation.y = 0.4 + elapsed * 0.06 + pointerX * 0.28 + eased * 0.9;
     globe.rotation.x = 0.16 + pointerY * 0.16 + Math.sin(elapsed * 0.3) * 0.015;
     globe.scale.setScalar(1 + Math.sin(elapsed * 0.6) * 0.008 + eased * 0.12);
-    globe.position.y = -eased * 0.18;
+    globe.position.y = globeBaseY - eased * 0.18;
 
     stars.rotation.y = pointerX * 0.05 + elapsed * 0.008;
     stars.position.y = pointerY * 0.08;
 
-    globeMaterial.opacity = (document.documentElement.dataset.theme === "light" ? 0.56 : 0.85) * (1 - eased * 0.62);
-    dustMaterial.opacity = (document.documentElement.dataset.theme === "light" ? 0.3 : 0.46) * (1 - eased * 0.4);
+    const light = document.documentElement.dataset.theme === "light";
+    globeMaterial.uniforms.uOpacity.value =
+      (light ? 0.6 : 1) * (coarse ? 0.8 : 1) * (1 - eased * 0.62);
+    dustMaterial.opacity = (light ? 0.16 : 0.26) * (1 - eased * 0.4);
 
     camera.position.x = pointerX * 0.12;
     camera.position.y = pointerY * 0.08;

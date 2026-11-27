@@ -1,8 +1,6 @@
 "use client";
 
-import { useRef } from "react";
 import { ArrowUp } from "lucide-react";
-import { FooterCursor } from "./footer-cursor";
 import { ScrollWord } from "./scroll-word";
 import { useSite } from "../lib/site-settings";
 
@@ -16,11 +14,9 @@ const sections = [
 
 export function SiteFooter() {
   const { t } = useSite();
-  const footerRef = useRef<HTMLElement>(null);
 
   return (
-    <footer className="site-footer" ref={footerRef}>
-      <FooterCursor scopeRef={footerRef} />
+    <footer className="site-footer">
       <div className="wrap footer-grid">
         <div className="footer-lead">
           <p className="footer-kicker">{t.footer.kicker}</p>

@@ -7,10 +7,8 @@ import { ParticleField } from "./particle-field";
 import { PixelWater } from "./pixel-water";
 import { useSite } from "../lib/site-settings";
 import { usePrefersReducedMotion } from "../lib/use-prefers-reduced-motion";
-import { EASE, heroItem, heroLine, heroName, heroStagger } from "../lib/motion";
 
 export function HeroSection() {
-  const panelRef = useRef<HTMLElement>(null);
   const { t } = useSite();
   const heroRef = useRef<HTMLElement>(null);
   const progressRef = useRef(0);
@@ -31,20 +29,10 @@ export function HeroSection() {
 
   return (
     <section className="hero" id="top" ref={heroRef}>
-      <motion.div
-        className="hero-top wrap"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ duration: 0.6, ease: EASE }}
-      >
-
-      </motion.div>
+      <div className="hero-top wrap" />
 
       <motion.div
         className="wrap hero-stage"
-        variants={heroStagger}
-        initial="hidden"
-        animate="show"
         style={
           reduced
             ? undefined
@@ -58,24 +46,24 @@ export function HeroSection() {
             }
         }
       >
-        <motion.p className="hero-eyebrow" variants={heroItem}>
+        <p className="hero-eyebrow">
           {t.hero.eyebrow}
-        </motion.p>
+        </p>
 
-        <motion.h1 className="hero-name" variants={heroName}>
+        <h1 className="hero-name">
           <span className="hero-line">
-            <motion.span variants={heroLine}>Abdulloh</motion.span>
+            <span>Abdulloh</span>
           </span>
           <span className="hero-line hero-line-hot">
-            <motion.span variants={heroLine}>Abdumalikov</motion.span>
+            <span>Abdumalikov</span>
           </span>
-        </motion.h1>
+        </h1>
 
-        <motion.p className="hero-lead" variants={heroItem}>
+        <p className="hero-lead">
           {t.hero.lead}
-        </motion.p>
+        </p>
 
-        <motion.div className="hero-actions" variants={heroItem}>
+        <div className="hero-actions">
           <a className="btn" href="#work">
             {t.hero.primary}
             <ArrowDown size={16} strokeWidth={1.6} aria-hidden="true" />
@@ -89,7 +77,7 @@ export function HeroSection() {
             {t.hero.secondary}
             <ArrowUpRight size={16} strokeWidth={1.6} aria-hidden="true" />
           </a>
-        </motion.div>
+        </div>
       </motion.div>
 
       <ParticleField progressRef={progressRef} />

@@ -1,20 +1,19 @@
 "use client";
 
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useRef } from "react";
 
-export function FooterCursor({ scopeRef }: { scopeRef: RefObject<HTMLElement | null> }) {
+export function SiteCursor() {
   const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const scope = scopeRef.current;
     const root = rootRef.current;
-    if (!scope || !root) return;
+    if (!root) return;
     if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
-    const halo = root.querySelector<HTMLElement>(".fc-halo");
-    const dot = root.querySelector<HTMLElement>(".fc-dot");
-    const ring = root.querySelector<HTMLElement>(".fc-ring");
+    const halo = root.querySelector<HTMLElement>(".gc-halo");
+    const dot = root.querySelector<HTMLElement>(".gc-dot");
+    const ring = root.querySelector<HTMLElement>(".gc-ring");
     if (!halo || !dot || !ring) return;
 
     let x = 0;
@@ -55,7 +54,9 @@ export function FooterCursor({ scopeRef }: { scopeRef: RefObject<HTMLElement | n
       }
       if (!frame) frame = requestAnimationFrame(follow);
       const target = event.target as Element | null;
-      root.dataset.link = target?.closest("a, button") ? "true" : "false";
+      root.dataset.link = target?.closest("a, button, summary, label, [role='button']")
+        ? "true"
+        : "false";
     };
 
     const hide = () => {
@@ -74,38 +75,37 @@ export function FooterCursor({ scopeRef }: { scopeRef: RefObject<HTMLElement | n
       root.dataset.press = "false";
     };
 
-    const onScroll = () => {
-      if (!active) return;
-      if (!document.elementFromPoint(x, y)?.closest(".site-footer")) hide();
+    const onVisibility = () => {
+      if (document.hidden) hide();
     };
 
-    scope.addEventListener("pointermove", onMove);
-    scope.addEventListener("pointerleave", hide);
-    scope.addEventListener("pointerdown", onDown);
-    window.addEventListener("pointerup", onUp);
-    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("pointermove", onMove, { passive: true });
+    window.addEventListener("pointerdown", onDown, { passive: true });
+    window.addEventListener("pointerup", onUp, { passive: true });
     window.addEventListener("blur", hide);
+    document.documentElement.addEventListener("pointerleave", hide);
+    document.addEventListener("visibilitychange", onVisibility);
 
     return () => {
       if (frame) cancelAnimationFrame(frame);
-      scope.removeEventListener("pointermove", onMove);
-      scope.removeEventListener("pointerleave", hide);
-      scope.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerdown", onDown);
       window.removeEventListener("pointerup", onUp);
-      window.removeEventListener("scroll", onScroll);
       window.removeEventListener("blur", hide);
+      document.documentElement.removeEventListener("pointerleave", hide);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [scopeRef]);
+  }, []);
 
   return (
-    <div className="footer-cursor" ref={rootRef} data-active="false" aria-hidden="true">
-      <span className="fc fc-halo">
+    <div className="site-cursor" ref={rootRef} data-active="false" aria-hidden="true">
+      <span className="gc gc-halo">
         <i />
       </span>
-      <span className="fc fc-dot">
+      <span className="gc gc-dot">
         <i />
       </span>
-      <span className="fc fc-ring">
+      <span className="gc gc-ring">
         <i />
       </span>
     </div>
